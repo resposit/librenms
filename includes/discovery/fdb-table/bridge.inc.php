@@ -73,7 +73,26 @@ if (! empty($fdbPort_table)) {
         // device VLANs table should catch anything invalid.
         $vlan = $vlan_fdb_dict[$vlanIndex] ?? $vlanIndex;
 
-        foreach ($data[$data_oid] ?? [] as $mac => $dot1dBasePort) {
+        // <<< MINIMAL CHANGE: cast to array and a few inline lines to handle SNMP returning arrays
+        foreach ((array)($data[$data_oid] ?? []) as $mac => $dot1dBasePort) {
+            // if the MAC index is returned as an array, convert to a MAC string (aa:bb:cc:dd:ee:ff)
+            if (is_array($mac)) {
+                $mac = implode(':', array_map(function ($b) {
+                    $p = preg_replace('/^0x/i', '', (string)$b);
+                    if ($p === '') return '00';
+                    if (ctype_xdigit($p)) $h = strtolower($p);
+                    elseif (is_numeric($p)) $h = dechex((int)$p);
+                    else $h = strtolower($p);
+                    return str_pad($h, 2, '0', STR_PAD_LEFT);
+                }, $mac));
+            } else {
+                $mac = (string)$mac;
+            }
+
+            // if port value is returned as array, extract a scalar value (fallback to 0)
+            $dot1dBasePort = is_array($dot1dBasePort) ? ($dot1dBasePort[$data_oid] ?? reset($dot1dBasePort) ?? 0) : $dot1dBasePort;
+        // <<< end minimal change
+
             if ($dot1dBasePort == 0) {
                 Log::debug("No port known for $mac\n");
                 continue;
